@@ -16,7 +16,8 @@ df['hour'] = df['datetime'].dt.hour
 df['day_of_week'] = df['datetime'].dt.day_name()
 df['week'] = df['datetime'].dt.isocalendar().week
 df['year'] = df['datetime'].dt.year
-df['year_week'] = df['year'].astype(str) + '-W' + df['week'].astype(str).str.zfill(2)
+df['iso_year'] = df['datetime'].dt.isocalendar().year
+df['year_week'] = df['iso_year'].astype(str) + '-W' + df['week'].astype(str).str.zfill(2)
 df['month'] = df['datetime'].dt.month
 df['month_name'] = df['datetime'].dt.strftime('%B')
 
@@ -120,6 +121,8 @@ app.layout = html.Div(
 #**************FUNCTIONS*****************************
 def filter_data(df, coffee_type, days, selected_week=None):
     filtered = df.copy()
+    if days is not None and len(days) == 0:
+        return filtered.iloc[0:0]
     if coffee_type != 'All':
         filtered = filtered[filtered['coffee_name'] == coffee_type]
     if days:
@@ -136,20 +139,25 @@ def get_heatmap(filtered, coffee_type, days, selected_week, week_dates):
                     .size()
                     .reset_index(name='quantity'))
     pivot = heatmap_data.pivot(index='coffee_name', columns='year_week', values='quantity').fillna(0)
-    hover_text = [[
-            f"{coffee}<br>Week: {week}"
-            + (f"<br>{week_info.iloc[0]['week_start'].strftime('%Y-%m-%d')} to {week_info.iloc[0]['week_end'].strftime('%Y-%m-%d')}" if not week_info.empty else "")
-            + f"<br>Quantity: {pivot.loc[coffee, week]:.0f}"
-            for week in pivot.columns
-            for week_info in [week_dates[week_dates['year_week'] == week]]
-        ] for coffee in pivot.index]
+    hover_text = [
+    [
+        f"{coffee}"
+        f"<br>Week: {week}"
+        f"<br>{week_dates.loc[week_dates['year_week'] == week, 'week_start'].iloc[0].strftime('%Y-%m-%d')} "
+        f"to {week_dates.loc[week_dates['year_week'] == week, 'week_end'].iloc[0].strftime('%Y-%m-%d')}"
+        f"<br>Quantity: {pivot.loc[coffee, week]:.0f}"
+        for week in pivot.columns
+    ]
+    for coffee in pivot.index
+]
+
     fig = px.imshow(pivot,
                     title="Coffee Sales Heatmap by Week",
                     height=500,
                     labels={'x':'Week', 'y':'Coffee Type', 'color':'Quantity Sold'},
                     aspect='auto',
                     color_continuous_scale='Blues')
-    fig.update_traces(hovertext=hover_text, hoverinfo='text')
+    fig.update_traces(hovertext=hover_text, hovertemplate='%{hovertext}')
 
     # selected week line
     if selected_week and selected_week in pivot.columns:
